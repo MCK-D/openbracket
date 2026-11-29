@@ -13,6 +13,7 @@ import {
   verifyPassword,
 } from "~/server/domain/passwords";
 import {
+  DEMO_USER_ID,
   requireRealAccount,
   ROLES,
   SELF_SERVICE_ROLES,
@@ -128,19 +129,24 @@ export const accountRouter = createTRPCRouter({
           message: "The current password is incorrect.",
         });
       const passwordHash = await hashPassword(input.newPassword);
-      await ctx.db.$transaction([
-        ctx.db.user.update({
-          where: { id: ctx.session.user.id },
+      await ctx.db.$transaction(async (tx) => {
+        const updated = await tx.user.updateMany({
+          where: { id: ctx.session.user.id, passwordHash: user.passwordHash },
           data: { passwordHash, sessionVersion: { increment: 1 } },
-        }),
-        ctx.db.auditLog.create({
+        });
+        if (updated.count === 0)
+          throw new TRPCError({
+            code: "CONFLICT",
+            message: "Your password changed. Sign in again and retry.",
+          });
+        await tx.auditLog.create({
           data: {
             actorId: ctx.session.user.id,
             action: "user.password_changed",
             entityId: ctx.session.user.id,
           },
-        }),
-      ]);
+        });
+      });
       return { changed: true };
     }),
 
@@ -149,6 +155,11 @@ export const accountRouter = createTRPCRouter({
     .mutation(({ ctx, input }) =>
       ctx.db.$transaction(
         async (tx) => {
+          if (input.userId === DEMO_USER_ID)
+            throw new TRPCError({
+              code: "FORBIDDEN",
+              message: "The shared demo account must remain a spectator.",
+            });
           const target = await tx.user.findUnique({
             where: { id: input.userId },
             select: { role: true },

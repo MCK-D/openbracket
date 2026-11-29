@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   findUnique: vi.fn(),
   update: vi.fn(),
+  updateMany: vi.fn(),
   count: vi.fn(),
   create: vi.fn(),
   audit: vi.fn(),
@@ -28,6 +29,7 @@ const tx = {
   user: {
     findUnique: mocks.findUnique,
     update: mocks.update,
+    updateMany: mocks.updateMany,
     count: mocks.count,
     create: mocks.create,
   },
@@ -201,6 +203,7 @@ describe("account API", () => {
   it("requires the current password to change it, then revokes sessions", async () => {
     const passwordHash = await hashPassword("correct horse battery");
     mocks.findUnique.mockResolvedValue({ passwordHash });
+    mocks.updateMany.mockResolvedValue({ count: 1 });
     const me = caller({ id: "u1", role: "PLAYER" });
     await expect(
       me.account.changePassword({
@@ -208,14 +211,40 @@ describe("account API", () => {
         newPassword: "another long passphrase",
       }),
     ).rejects.toMatchObject({ code: "FORBIDDEN" });
-    expect(mocks.update).not.toHaveBeenCalled();
+    expect(mocks.updateMany).not.toHaveBeenCalled();
     await me.account.changePassword({
       currentPassword: "correct horse battery",
       newPassword: "another long passphrase",
     });
-    expect(mocks.update.mock.calls[0]![0].data.sessionVersion).toEqual({
-      increment: 1,
+    expect(mocks.updateMany).toHaveBeenCalledWith({
+      where: { id: "u1", passwordHash },
+      data: {
+        passwordHash: expect.any(String),
+        sessionVersion: { increment: 1 },
+      },
     });
+  });
+  it("rejects a password change when another request changed the password first", async () => {
+    const passwordHash = await hashPassword("correct horse battery");
+    mocks.findUnique.mockResolvedValue({ passwordHash });
+    mocks.updateMany.mockResolvedValue({ count: 0 });
+    await expect(
+      caller({ id: "u1", role: "PLAYER" }).account.changePassword({
+        currentPassword: "correct horse battery",
+        newPassword: "another long passphrase",
+      }),
+    ).rejects.toMatchObject({ code: "CONFLICT" });
+    expect(mocks.audit).not.toHaveBeenCalled();
+  });
+  it("keeps the shared demo account from being assigned an administrator role", async () => {
+    mocks.findUnique.mockResolvedValue({ role: "ADMIN" });
+    await expect(
+      caller({ id: "admin", role: "ADMIN" }).account.setRole({
+        userId: "demo-spectator",
+        role: "ADMIN",
+      }),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(mocks.update).not.toHaveBeenCalled();
   });
   it("lets only a current administrator change roles", async () => {
     mocks.findUnique.mockResolvedValue({ role: "PLAYER" });
