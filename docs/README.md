@@ -10,6 +10,7 @@
 | [Connectors](connectors.md)        | Interface, normalization and a connector tutorial     |
 | [Engines](engines.md)              | Bracket, round-robin, Swiss and FFA rules             |
 | [Mobile](mobile.md)                | Native Android setup, tests, build and limitations    |
+| [Simulation](simulation.md)        | Seeded synthetic events, replay speed, current limits |
 | [Accessibility](accessibility.md)  | Target, evidence, manual audit plan                   |
 | [Requirements](requirements.md)    | Deliverable traceability and remaining scope          |
 | [Roadmap](roadmap.md)              | GitHub Project, epics and milestones                  |
