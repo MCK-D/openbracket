@@ -105,10 +105,86 @@ enum TournamentLocation {
   MIXED
 }
 
+enum GameCategory {
+  ESPORT
+  BOARD_GAME
+  CARD_GAME
+  PHYSICAL_SPORT
+  OTHER
+}
+
+enum StatType {
+  INTEGER
+  DECIMAL
+  BOOLEAN
+  CHOICE
+}
+
+enum StatScope {
+  ENTRANT
+  PLAYER
+}
+
+/// Administrator-managed catalog entry. `nameKey` is the NFKC lower-cased name, so "Chess" and "chess" cannot coexist.
+model Game {
+  id          String          @id @default(cuid())
+  name        String
+  nameKey     String          @unique
+  category    GameCategory    @default(OTHER)
+  description String          @default("")
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+  characters  GameCharacter[]
+  maps        GameMap[]
+  stats       GameStat[]
+  tournaments Tournament[]
+}
+
+model GameCharacter {
+  id      String @id @default(cuid())
+  gameId  String
+  game    Game   @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  name    String
+  nameKey String
+
+  @@unique([gameId, nameKey])
+}
+
+model GameMap {
+  id      String @id @default(cuid())
+  gameId  String
+  game    Game   @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  name    String
+  nameKey String
+
+  @@unique([gameId, nameKey])
+}
+
+/// A typed statistic recorded per round. Key, type, scope and bounds never change after creation, so recorded values stay valid; a statistic is retired instead.
+model GameStat {
+  id        String    @id @default(cuid())
+  gameId    String
+  game      Game      @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  key       String
+  label     String
+  type      StatType
+  scope     StatScope
+  min       Float?
+  max       Float?
+  options   String[]  @default([])
+  required  Boolean   @default(false)
+  retiredAt DateTime?
+
+  @@unique([gameId, key])
+}
+
 model Tournament {
   id          String              @id @default(cuid())
   name        String
   game        String
+  /// Optional link to the catalog; `game` keeps the display label either way.
+  gameId      String?
+  catalogGame Game?               @relation(fields: [gameId], references: [id], onDelete: Restrict)
   format      TournamentFormat
   status      TournamentStatus    @default(DRAFT)
   visibility  Visibility          @default(PUBLIC)
@@ -135,6 +211,7 @@ model Tournament {
 
   @@unique([connectorId, externalId])
   @@index([visibility, startsAt])
+  @@index([gameId])
 }
 
 model TournamentEntrant {
