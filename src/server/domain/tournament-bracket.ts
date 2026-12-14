@@ -130,5 +130,6 @@ export async function saveBracketScore(
   return {
     invalidated: state.invalidated,
     corrected: match.status === "completed",
+    complete: state.complete,
   };
 }
