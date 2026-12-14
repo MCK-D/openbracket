@@ -9,7 +9,8 @@ A connector turns one public event of an external source into a normalized `Sour
 | `src/server/connectors/types.ts`               | `TournamentConnector`, `SourceTournament` and its parts, `SOURCE_CAPABILITIES`       |
 | `src/server/connectors/errors.ts`              | `ConnectorError`, `parseRetryAfter`                                                  |
 | `src/server/connectors/schema.ts`              | `sourceTournamentSchema`, `parseSourceTournament`                                    |
-| `src/server/connectors/registry.ts`            | `createConnectorRegistry`, `connectors` (the production registry)                    |
+| `src/server/connectors/registry.ts`            | `createConnectorRegistry`                                                            |
+| `src/server/connectors/production.ts`          | `connectors`, the production registry built from the environment                     |
 | `tests/server/connectors/contract.ts`          | `describeConnectorContract`, the tests every adapter must pass                       |
 | `tests/server/connectors/fixture-connector.ts` | `createFixtureConnector`, the tutorial adapter below; never registered in production |
 
@@ -223,11 +224,14 @@ const connector = createFixtureConnector({
 
 ### 4. Register the adapter
 
-Add the adapter to the production registry in `src/server/connectors/registry.ts`:
+Add the adapter to the production registry in `src/server/connectors/production.ts`. start.gg is registered only when `START_GG_TOKEN` is set:
 
 ```ts
-/** The connectors administrators can import from. Test fixtures are never registered here. */
-export const connectors = createConnectorRegistry([]);
+export const connectors = createConnectorRegistry(
+  env.START_GG_TOKEN
+    ? [createStartggConnector({ token: env.START_GG_TOKEN })]
+    : [],
+);
 ```
 
 `createConnectorRegistry` refuses, at startup, a badly formed or repeated id and a capability list missing what its capabilities require. `connectors.get(id)` throws a `not_found` `ConnectorError` for an unknown id, and `connectors.resolve(input)` returns the first connector that claims the input with its external id, or null.
@@ -283,3 +287,75 @@ start.gg is the only required delivered adapter. Use the official public GraphQL
 Persist the last successful normalized snapshot with a freshness timestamp. Serve it while the source is unavailable. Respect upstream rate limits and Retry-After, use capped exponential backoff with jitter, prevent duplicate concurrent syncs, and automatically resume. Never erase a cached result on a transient failure. Derive Pick'em availability from capabilities and cancel a question if required data later becomes unavailable.
 
 The adapter implementation, durable cache/scheduler, capability-aware builder and two real public imports are tracked separately in the roadmap. The source's terms and attribution requirements must be checked when implementation begins.
+
+## start.gg adapter
+
+`createStartggConnector({ token, fetch?, now?, perPage? })` in `src/server/connectors/startgg.ts` imports one public start.gg event through the official GraphQL API. Its id is `startgg` and it is attributed as `start.gg`.
+
+### Input and ids
+
+`resolve` accepts `https://www.start.gg/tournament/<tournament>/event/<event>`, with or without `www.` and with any deeper path, query or fragment, and the bare slug `tournament/<tournament>/event/<event>`. Slugs are lowercase letters, digits, `-` and `_`. Every other input returns null: plain HTTP, other hosts and lookalikes such as `start.gg.evil.example`, a port, credentials, encoded or uppercase slugs. The external id is the canonical event slug `tournament/<tournament>/event/<event>`, and `fetchTournament` sends no request for an id of any other shape (`not_found`).
+
+### Requests
+
+Every request is a `POST` to the fixed endpoint `https://api.start.gg/gql/alpha` with `Authorization: Bearer <token>`, one at a time, in this order:
+
+| Query              | Reads                                                                                                                                           | Pages                      |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------- |
+| `StartggEvent`     | event `name`, `startAt`, `tournament { name }`, `videogame { name }`, `phases`, `phaseGroups`                                                   | one request                |
+| `StartggEntrants`  | `entrants`: `id`, `name`, `initialSeedNum`, `participants { id gamerTag }`                                                                      | 100 per page, 10 at most   |
+| `StartggSets`      | `sets(sortType: ROUND, filters: { hideEmpty: true })`: round, labels, state, winner, times, `slots`, `games` with `stage` and `character` names | `perPage` (10), 50 at most |
+| `StartggStandings` | `standings`: `placement`, `entrant { id }`                                                                                                      | 100 per page, 10 at most   |
+
+Players are read as `gamerTag` only. The queries never request `contactInfo`, `email`, `user`, `connectedAccounts`, phone numbers or any other admin-only or personal field, as the API Terms ask for the minimum data (§2.2.5). Character and stage names come from the sets query, so no videogame query is made. Every response is validated with Zod (tolerant of extra fields) before normalization, and the snapshot leaves the adapter through `parseSourceTournament`.
+
+### Capability mapping
+
+| Capability   | start.gg field                                                                                                                                                                                                                                            |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Always       | `externalId` = event slug, `name` = `<tournament> - <event>`, `game` = `videogame.name`, `startsAt` = `event.startAt`, `sourceUrl` = `https://www.start.gg/<event slug>`                                                                                  |
+| `phases`     | `phases`: `bracketType` gives `SINGLE_ELIMINATION`, `DOUBLE_ELIMINATION`, `ROUND_ROBIN`, `SWISS`; every other type (`EXHIBITION`, `CUSTOM_SCHEDULE`, `MATCHMAKING`...) is `UNKNOWN`; `phaseOrder`; groups from `phaseGroups` named by `displayIdentifier` |
+| `entrants`   | `entrants`: `name`, players from `participants { id gamerTag }`                                                                                                                                                                                           |
+| `seeds`      | `entrants.initialSeedNum`, the seed in the first phase; null when absent                                                                                                                                                                                  |
+| `matches`    | `sets`: `phaseGroup` gives phase and group, `round` keeps its sign (negative = losers side), `fullRoundText` then `identifier` as label, scores and placements from `slots[].standing`, `startedAt`, `completedAt`                                        |
+| `games`      | `sets.games`: `orderNum`, `winnerId`                                                                                                                                                                                                                      |
+| `characters` | `games.selections`: `character.name`, the participant as player when it belongs to the entrant                                                                                                                                                            |
+| `maps`       | `games.stage.name`                                                                                                                                                                                                                                        |
+| `standings`  | `event.standings`: final placements, attached to the last phase (highest `phaseOrder`) without a group                                                                                                                                                    |
+
+`statistics` is not declared: start.gg documents set scores only. `Set.state` 2 is `in_progress`, 3 is `completed`, every other code is `pending`. A match `version` hashes `updatedAt`, the raw state, the winner and the normalized match, so any change of score, slot, game or time gives a new version. A winner, game winner or selection outside the set's slots fails as `malformed`.
+
+### Token, rate limits and errors
+
+The token comes from the server runtime (`START_GG_TOKEN`, see `.env.example`); it is only ever written to the `Authorization` header, never logged, and never part of an error message or cause. A blank token fails as `unauthorized` without a request.
+
+start.gg allows an average of 80 requests per 60 seconds and 1,000 objects per response, nested objects included. A sync reads at most 71 pages, so one sync alone stays under the limit; an event with more pages than the caps above fails as `malformed` instead of importing part of it. `extensions.queryComplexity` is accepted in responses but only informative: pages are sized by the adapter's constants. When start.gg refuses a query as too complex, the adapter halves the page size once and retries that page (continuing after the pages already read when the sizes line up, otherwise from page 1); a second refusal fails as `malformed`.
+
+| Upstream outcome                                                                     | Kind                                                          |
+| ------------------------------------------------------------------------------------ | ------------------------------------------------------------- |
+| Network failure                                                                      | `unavailable`                                                 |
+| `signal` aborted                                                                     | `aborted`                                                     |
+| HTTP 429, or a body whose `message` starts with `Rate limit exceeded`, at any status | `rate_limited`, `retryAfterMs` from `Retry-After` or null     |
+| HTTP 401, 403                                                                        | `unauthorized`                                                |
+| HTTP 404, or `data.event` null without `errors`                                      | `not_found`                                                   |
+| HTTP 5xx                                                                             | `unavailable`, with `retryAfterMs` when `Retry-After` is sent |
+| `Query complexity too high` body (after the one retry when paginating)               | `malformed`                                                   |
+| Non-JSON body, GraphQL `errors`, missing data, unexpected shape                      | `malformed`                                                   |
+
+Messages are the adapter's own sentences: no upstream error text or body is echoed.
+
+### Unconfirmed behaviours
+
+These are not documented by start.gg; the adapter tolerates both outcomes where it can, and tests mock them:
+
+- The HTTP status of a rate-limited or over-complex response, and whether `Retry-After` is ever sent.
+- What an unauthenticated request, or an Admins Only or link-only event, returns.
+- `Set.state` codes other than 2 and 3.
+- The unit of the `Timestamp` scalar: read as Unix seconds; a value before 2000 or from 2100 on fails as `malformed`.
+- Whether `page` is accepted in the standings `StandingPaginationQuery` (its `perPage` is documented).
+- Third-party reports: string ids on preview sets (accepted), `-1` as a DQ score (kept as is).
+- Public URL paths below `/event/<slug>`: `sourceUrl` is the event page only.
+
+### Attribution
+
+The API Terms (§2.3) require attributing start.gg on any content displayed from the API, without altering its marks or links; they give no wording. Show the connector name `start.gg` with a link to `sourceUrl` wherever imported data appears.
