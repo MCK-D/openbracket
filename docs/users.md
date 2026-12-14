@@ -2,9 +2,7 @@
 
 ## What works now
 
-Open the home page to browse three synthetic tournaments. Select **View tournament** to see its accessible match schedule. Times use UTC. A scheduled match becomes a scored result after a developer runs one demo simulation step and reloads the page. The Accessibility page explains the current audit status.
-
-These are demonstration records. Do not enter real names, real player accounts, or other personal information. There are no wagers, purchases, cash rewards or valuable prizes.
+Open the home page to browse public tournaments. Managed tournaments show their entrants, bracket and scores. The seeded tournaments still show their original match schedule. Use nicknames when organizing a bracket, and keep personal information out of public descriptions and rosters.
 
 ## Spectators
 
@@ -12,11 +10,17 @@ Anyone can browse public tournaments without signing in. To sign in, select **Ac
 
 ## Players
 
-Tournament registration, team invitations, check-in, score reporting, evidence uploads and disputes are planned. The current match participants are fictional labels. Player accounts can be created at `/register`; tournament registration itself is not available yet.
+Your organizer can add your nickname as a solo entrant or put it on a team roster. Tournament entrants and roster members do not need an OpenBracket account. Self-service registration, team invitations, check-in and participant score reports are separate workflows tracked on the roadmap.
 
 ## Administrators
 
-The typed backend includes an administrator-only tournament creation procedure with an audit entry. There is no administrator web form or demo administrator login. The first administrator is appointed by a maintainer with `npm run user:grant-admin -- <email>` on an existing account; administrators then change other users' roles through `account.setRole`, which signs the affected user out. Game/stat configuration, stages, registration rules, scheduling, imports, disputes, prediction settings, question builder and projected dashboard are tracked as future stories. Do not treat the current format labels as working bracket engines.
+1. Sign in, open **Account → Manage tournaments**, and select **Create tournament**. Choose single or double elimination, solo players or teams, and a best-of-one, best-of-three or best-of-five series. The scheduled start uses your device timezone. Private tournaments are visible to signed-in administrators from **Manage tournaments**.
+2. Add player nicknames or team names. For a team tournament, add player nicknames to each team and meet the roster limits before starting.
+3. Preview the bracket. Drag a first-round seed onto another seed to swap them. You can also select one seed button and then another with a pointer, Enter or Space. A missing seed is a bye.
+4. Select **Start tournament** when ready. Entries, rosters and seeding lock at that point. Double elimination uses a bracket reset if the lower-bracket winner takes the first grand final.
+5. On each ready match, enter games won and select **Save score**. The winner must have exactly the required number of game wins. The bracket advances automatically. To correct a result, edit the scores and select **Update score**. If the correction invalidates later results, those matches need new scores before the tournament can complete.
+
+A maintainer can appoint the first administrator with `npm run user:grant-admin -- <email>` on an existing account. Administrators can change other users' roles through `account.setRole`, which signs the affected user out.
 
 ## Android
 
@@ -24,4 +28,4 @@ The native demo client reads the same public tournament list and provides **Refr
 
 ## Troubleshooting
 
-If the list cannot load, reload after checking that the service and database are running. An empty list means that seed data has not been loaded in that environment. Ask a maintainer to run the documented seed command. Use the bug issue template for errors or accessibility barriers; include device/browser and steps but no secrets.
+If the list cannot load, reload after checking that the service and database are running. An empty list means there are no public tournaments in that environment. Use the bug issue template for errors or accessibility barriers; include device/browser and steps but no secrets.

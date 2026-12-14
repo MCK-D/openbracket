@@ -42,7 +42,6 @@ export default function RootLayout({
           {children}
           <footer className="border-border text-muted-foreground mx-auto flex max-w-6xl flex-wrap justify-between gap-4 border-t px-6 py-6 text-sm">
             <p>Community competition. Points only.</p>
-            <p>Synthetic demo data · Foundation v0.1.0</p>
           </footer>
         </TRPCReactProvider>
       </body>

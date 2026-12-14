@@ -7,7 +7,13 @@ test("the seeded tournament flow is accessible and backed by the API", async ({
   const response = await request.get("/api/v1/tournaments");
   expect(response.ok()).toBeTruthy();
   const body = (await response.json()) as { data: { id: string }[] };
-  expect(body.data).toHaveLength(3);
+  expect(body.data.map(({ id }) => id)).toEqual(
+    expect.arrayContaining([
+      "demo-swiss",
+      "demo-double_elimination",
+      "demo-ffa",
+    ]),
+  );
   await page.goto("/");
   await expect(
     page.getByRole("heading", { name: "Tournaments", exact: true }),

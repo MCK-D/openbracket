@@ -71,3 +71,30 @@ it("rejects invalid inputs before any database mutation", async () => {
   ).rejects.toMatchObject({ code: "BAD_REQUEST" });
   expect(mocks.transaction).not.toHaveBeenCalled();
 });
+
+it("denies a spectator's bracket edit before the transaction", async () => {
+  mocks.findUnique.mockResolvedValue({ role: "SPECTATOR" });
+  await expect(
+    caller("spectator").tournament.manage({
+      tournamentId: "tournament",
+      revision: 0,
+      action: { type: "start" },
+    }),
+  ).rejects.toMatchObject({ code: "FORBIDDEN" });
+  expect(mocks.transaction).not.toHaveBeenCalled();
+});
+
+it("rejects a schedule ending before it starts and inverted roster limits", async () => {
+  mocks.findUnique.mockResolvedValue({ role: "ADMIN" });
+  await expect(
+    caller("admin").tournament.create({
+      ...input,
+      format: "SINGLE_ELIMINATION",
+      entryMode: "TEAM",
+      endsAt: new Date("2098-01-01T00:00:00Z"),
+      rosterMin: 5,
+      rosterMax: 3,
+    }),
+  ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+  expect(mocks.transaction).not.toHaveBeenCalled();
+});

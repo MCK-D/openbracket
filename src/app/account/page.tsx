@@ -1,4 +1,5 @@
 import { type Metadata } from "next";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Button } from "~/components/ui/button";
 import { auth, signOut } from "~/server/auth";
@@ -30,6 +31,11 @@ export default async function AccountPage() {
         </div>
       </dl>
       <div className="mt-10 flex flex-wrap gap-4">
+        {session.user.role === "ADMIN" && (
+          <Button asChild>
+            <Link href="/tournaments/manage">Manage tournaments</Link>
+          </Button>
+        )}
         <form
           action={async () => {
             "use server";

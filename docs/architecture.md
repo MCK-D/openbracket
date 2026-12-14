@@ -16,15 +16,22 @@ Web and backend are one deployable Next.js app. Server implementation lives unde
 
 ## Data model implemented
 
-| Entity                                | Fields and meaning                                                                                                            |
-| ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| User                                  | cuid ID, name, unique lower-cased email, role (default SPECTATOR), optional scrypt `passwordHash`, `sessionVersion`           |
-| Account / Session / VerificationToken | Standard Auth.js adapter schema; credentials sign-in uses 8-hour JWT sessions                                                 |
-| Tournament                            | ID, name, game label, format enum, status, visibility, start time, optional source URL and connector/external IDs, timestamps |
-| Match                                 | Tournament FK, round, synthetic participant labels, scores, start/completion times, optimistic version counter                |
-| AuditLog                              | Actor FK, action, affected entity ID, timestamp                                                                               |
+| Entity                                | Fields and meaning                                                                                                                                         |
+| ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| User                                  | cuid ID, name, unique lower-cased email, role (default SPECTATOR), optional scrypt `passwordHash`, `sessionVersion`                                        |
+| Account / Session / VerificationToken | Standard Auth.js adapter schema; credentials sign-in uses 8-hour JWT sessions                                                                              |
+| Tournament                            | ID, name, game label, format enum, status, visibility, schedule, optional source and connector IDs, entry settings, timezone, location, rules and revision |
+| TournamentEntrant                     | Tournament FK, seed, solo nickname or team name, and a team’s nickname roster                                                                              |
+| Match                                 | Tournament FK, round, labels, score, timestamps and version. Managed scores also store a bracket key and the two entrants who played.                      |
+| AuditLog                              | Actor FK, action, affected entity ID, timestamp                                                                                                            |
 
-Public lists filter visibility and cap results at 100. Connector/external ID pairs are unique. Audit writes and tournament creation share a transaction.
+Public lists filter visibility and cap results at 100. Only administrators can load private tournament detail pages. Connector/external ID pairs are unique.
+
+### Managed elimination brackets
+
+The optional entry mode enables bracket management and preserves older schedule-only tournaments. Entrants belong to one tournament and have no account relation. Their order feeds the existing elimination engine. No separate bracket copy is persisted, so the draft preview and public results use the same progression rules.
+
+Every organizer edit atomically checks and increments the tournament revision, serializing changes and rejecting stale clients. Starting locks the roster and seeds. Score writes store the participants in slot order and use the engine to recompute progression. A correction clears results whose matches or participants changed and can reopen a completed tournament. Score writes, invalidation, tournament status and audit records share one transaction.
 
 ### Identity and sessions
 
@@ -35,22 +42,23 @@ Public lists filter visibility and cap results at 100. Connector/external ID pai
 - **Abuse bounds.** A tRPC request carries at most 10 batched calls, so one request cannot trigger hundreds of password hashes. Unexpected errors return a generic message in production. Per-IP and per-account rate limits are #8.
 - **Demo.** With `DEMO_AUTH_ENABLED=true` the `demo` provider additionally signs in the fixed synthetic `demo-spectator`. That shared identity cannot revoke sessions or change a password. No administrator account is seeded.
 
-The schema deliberately leaves full games/stat definitions, stages, rounds/games, teams, memberships, registrations, predictions, questions, answers, ledger entries, rankings, private groups, source cache and event outbox for their epics. Matches currently use labels rather than player/team relations. These are explicit extension points, not finished domain modeling.
+The schema deliberately leaves full games/stat definitions, stages, games within a series, team accounts, memberships, self-service registrations, predictions, questions, answers, ledger entries, rankings, private groups, source cache and event outbox for their epics. Legacy schedule rows continue to use participant labels.
 
 ## API reference
 
-| Interface                 | Input                              | Output / authorization                                                                                                   |
-| ------------------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `GET /api/health`         | None                               | 200 `{status:"ok",service:"openbracket",version:"0.1.0",revision:"..."}` if DB responds, otherwise safe 503              |
-| `GET /api/v1/tournaments` | None                               | 200 `{data:[{id,name,game,format,status,startsAt,sourceUrl}]}`; only public records, 100 maximum; safe 503 on DB failure |
-| `tournament.list`         | None                               | Same bounded public selection, transported through `/api/trpc/tournament.list`                                           |
-| `tournament.create`       | `{name,game,format,startsAt:Date}` | Current ADMIN role required; future start time, validated lengths; atomic tournament and audit record                    |
-| `/api/auth/*`             | Auth.js protocol                   | `password` provider (email + password); `demo` spectator only when enabled; CSRF-protected Auth.js forms                 |
-| `account.register`        | `{name,email,password,role}`       | Public; role PLAYER or SPECTATOR only; 409 CONFLICT on a used email; audited                                             |
-| `account.me`              | None                               | Signed-in user's id, name, email, role                                                                                   |
-| `account.revokeSessions`  | None                               | Signed in; ends every session of the user; audited                                                                       |
-| `account.changePassword`  | `{currentPassword,newPassword}`    | Signed in; current password required; ends every session; audited                                                        |
-| `account.setRole`         | `{userId,role}`                    | Current ADMIN; refuses removing the last administrator; ends the target's sessions; audited                              |
+| Interface                 | Input                                                  | Output / authorization                                                                                                   |
+| ------------------------- | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
+| `GET /api/health`         | None                                                   | 200 `{status:"ok",service:"openbracket",version:"0.1.0",revision:"..."}` if DB responds, otherwise safe 503              |
+| `GET /api/v1/tournaments` | None                                                   | 200 `{data:[{id,name,game,format,status,startsAt,sourceUrl}]}`; only public records, 100 maximum; safe 503 on DB failure |
+| `tournament.list`         | None                                                   | Same bounded public selection, transported through `/api/trpc/tournament.list`                                           |
+| `tournament.create`       | Tournament details, format and optional entry settings | Current ADMIN; validates the schedule, visibility and solo/team settings; writes an audit record                         |
+| `tournament.manage`       | `{tournamentId,revision,action}`                       | Current ADMIN; roster edits, seed swaps, start, scores and corrections; stale revisions return CONFLICT                  |
+| `/api/auth/*`             | Auth.js protocol                                       | `password` provider (email + password); `demo` spectator only when enabled; CSRF-protected Auth.js forms                 |
+| `account.register`        | `{name,email,password,role}`                           | Public; role PLAYER or SPECTATOR only; 409 CONFLICT on a used email; audited                                             |
+| `account.me`              | None                                                   | Signed-in user's id, name, email, role                                                                                   |
+| `account.revokeSessions`  | None                                                   | Signed in; ends every session of the user; audited                                                                       |
+| `account.changePassword`  | `{currentPassword,newPassword}`                        | Signed in; current password required; ends every session; audited                                                        |
+| `account.setRole`         | `{userId,role}`                                        | Current ADMIN; refuses removing the last administrator; ends the target's sessions; audited                              |
 
 ```sh
 curl http://localhost:3000/api/v1/tournaments

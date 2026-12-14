@@ -94,38 +94,77 @@ enum Visibility {
   INVITE_ONLY
 }
 
+enum EntryMode {
+  SOLO
+  TEAM
+}
+
+enum TournamentLocation {
+  ONLINE
+  IN_PERSON
+  MIXED
+}
+
 model Tournament {
-  id          String           @id @default(cuid())
+  id          String              @id @default(cuid())
   name        String
   game        String
   format      TournamentFormat
-  status      TournamentStatus @default(DRAFT)
-  visibility  Visibility       @default(PUBLIC)
+  status      TournamentStatus    @default(DRAFT)
+  visibility  Visibility          @default(PUBLIC)
   startsAt    DateTime
+  endsAt      DateTime?
   sourceUrl   String?
   externalId  String?
   connectorId String?
-  createdAt   DateTime         @default(now())
-  updatedAt   DateTime         @updatedAt
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
   matches     Match[]
+  entrants    TournamentEntrant[]
+  entryMode   EntryMode?
+  capacity    Int                 @default(32)
+  rosterMin   Int                 @default(1)
+  rosterMax   Int                 @default(8)
+  bestOf      Int                 @default(1)
+  timezone    String              @default("UTC")
+  location    TournamentLocation  @default(ONLINE)
+  venue       String              @default("")
+  description String              @default("")
+  rules       String              @default("")
+  revision    Int                 @default(0)
 
   @@unique([connectorId, externalId])
   @@index([visibility, startsAt])
 }
 
-model Match {
+model TournamentEntrant {
   id           String     @id @default(cuid())
   tournamentId String
   tournament   Tournament @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
-  round        Int
-  homeName     String
-  awayName     String
-  homeScore    Int        @default(0)
-  awayScore    Int        @default(0)
-  startsAt     DateTime
-  completedAt  DateTime?
-  version      Int        @default(0)
+  seed         Int
+  name         String
+  players      String[]   @default([])
 
+  @@unique([tournamentId, seed])
+}
+
+model Match {
+  id            String     @id @default(cuid())
+  tournamentId  String
+  tournament    Tournament @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  round         Int
+  homeName      String
+  awayName      String
+  homeScore     Int        @default(0)
+  awayScore     Int        @default(0)
+  startsAt      DateTime
+  completedAt   DateTime?
+  version       Int        @default(0)
+  bracketKey    String?
+  homeEntrantId String?
+  awayEntrantId String?
+
+  @@unique([tournamentId, bracketKey])
   @@index([tournamentId, round])
 }
 

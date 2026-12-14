@@ -39,14 +39,7 @@ export default async function Home() {
           <h2 id="tournaments-heading" className="text-2xl font-semibold">
             Tournaments
           </h2>
-          <span className="bg-muted rounded-md px-3 py-2 text-sm">
-            Demo environment
-          </span>
         </div>
-        <p className="text-muted-foreground mb-6 max-w-2xl text-sm leading-relaxed">
-          These tournaments and participants are fictional. Tournament engines,
-          predictions, and live rankings are planned in the project roadmap.
-        </p>
         {tournaments === null ? (
           <div role="status" className="border-border rounded-lg border p-6">
             <h3 className="font-semibold">
@@ -57,9 +50,7 @@ export default async function Home() {
             </p>
           </div>
         ) : tournaments.length === 0 ? (
-          <p className="py-10">
-            No tournaments yet. Run the demo seed to populate this environment.
-          </p>
+          <p className="py-10">No public tournaments yet.</p>
         ) : (
           <ul className="divide-border border-border divide-y border-y">
             {tournaments.map((tournament) => (
