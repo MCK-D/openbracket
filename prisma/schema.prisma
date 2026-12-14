@@ -121,6 +121,7 @@ model Tournament {
   updatedAt   DateTime            @updatedAt
   matches     Match[]
   entrants    TournamentEntrant[]
+  events      TournamentEvent[]
   entryMode   EntryMode?
   capacity    Int                 @default(32)
   rosterMin   Int                 @default(1)
@@ -135,6 +136,18 @@ model Tournament {
 
   @@unique([connectorId, externalId])
   @@index([visibility, startsAt])
+}
+
+/// Append-only change log of a managed tournament, written in the same transaction as the change. `seq` is the tournament revision the change produced: revisions are taken under the tournament row lock, so events commit in `seq` order and a reader that has seen `seq` n has seen everything before it.
+model TournamentEvent {
+  tournamentId String
+  tournament   Tournament @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  seq          Int
+  type         String
+  payload      Json
+  createdAt    DateTime   @default(now())
+
+  @@id([tournamentId, seq])
 }
 
 model TournamentEntrant {
