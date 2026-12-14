@@ -61,6 +61,14 @@ export default async function TournamentPage({
         {tournament.location.toLowerCase().replaceAll("_", " ")}
         {tournament.venue && ` · ${tournament.venue}`}
       </p>
+      <p className="mt-4">
+        <Link
+          href={`/tournaments/${id}/live`}
+          className="text-sm font-semibold underline underline-offset-4"
+        >
+          Open the live screen for a projector
+        </Link>
+      </p>
       {tournament.description && (
         <p className="mt-5 max-w-prose break-words whitespace-pre-wrap">
           {tournament.description}

@@ -6,6 +6,7 @@ This project follows [Semantic Versioning](https://semver.org/) and [Conventiona
 
 ### Added
 
+- A projector-ready live screen for each tournament (`/tournaments/<id>/live`): matches in play, up next, latest results and the bracket, updated from the event stream, with full-screen and keyboard support.
 - Versioned, replayable result events: every organizer edit of a managed tournament is logged in the same transaction, and `GET /api/v1/tournaments/{id}/events` streams them as Server-Sent Events that resume after a disconnect.
 
 ## [0.1.0] - 2026-12-14
