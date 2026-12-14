@@ -8,6 +8,7 @@ Planned as `0.1.0 - Foundation`. No release tag has been published yet.
 
 ### Added
 
+- Deterministic event simulation: a seed produces the same synthetic Swiss, single or double elimination, or free-for-all event every time, with a script that replays it at a chosen speed.
 - T3 App Router foundation with Prisma/PostgreSQL, tRPC, Auth.js, Tailwind and shadcn/ui conventions.
 - Public tournament list, accessible match schedule, health endpoint, and native Android client skeleton.
 - Idempotent synthetic demo seed and a bounded match simulator.
