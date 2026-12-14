@@ -56,6 +56,3 @@ export function createConnectorRegistry(
     },
   };
 }
-
-/** The connectors administrators can import from. Test fixtures are never registered here. */
-export const connectors = createConnectorRegistry([]);

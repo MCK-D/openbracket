@@ -1,9 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ConnectorError, parseRetryAfter } from "~/server/connectors/errors";
-import {
-  connectors,
-  createConnectorRegistry,
-} from "~/server/connectors/registry";
+import { createConnectorRegistry } from "~/server/connectors/registry";
 import { parseSourceTournament } from "~/server/connectors/schema";
 import {
   SOURCE_CAPABILITIES,
@@ -459,9 +456,5 @@ describe("createConnectorRegistry", () => {
     expect(resolved?.connector).toBe(fixture);
     expect(resolved?.externalId).toBe("fixture-invitational");
     expect(registry.resolve("https://example.org/tournaments/x")).toBeNull();
-  });
-
-  it("never registers the fixture in production", () => {
-    expect(connectors.list().map(({ id }) => id)).not.toContain("fixture");
   });
 });

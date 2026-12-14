@@ -9,7 +9,8 @@ A connector turns one public event of an external source into a normalized `Sour
 | `src/server/connectors/types.ts`               | `TournamentConnector`, `SourceTournament` and its parts, `SOURCE_CAPABILITIES`       |
 | `src/server/connectors/errors.ts`              | `ConnectorError`, `parseRetryAfter`                                                  |
 | `src/server/connectors/schema.ts`              | `sourceTournamentSchema`, `parseSourceTournament`                                    |
-| `src/server/connectors/registry.ts`            | `createConnectorRegistry`, `connectors` (the production registry)                    |
+| `src/server/connectors/registry.ts`            | `createConnectorRegistry`                                                            |
+| `src/server/connectors/production.ts`          | `connectors`, the production registry built from the environment                     |
 | `tests/server/connectors/contract.ts`          | `describeConnectorContract`, the tests every adapter must pass                       |
 | `tests/server/connectors/fixture-connector.ts` | `createFixtureConnector`, the tutorial adapter below; never registered in production |
 
@@ -223,11 +224,14 @@ const connector = createFixtureConnector({
 
 ### 4. Register the adapter
 
-Add the adapter to the production registry in `src/server/connectors/registry.ts`:
+Add the adapter to the production registry in `src/server/connectors/production.ts`. start.gg is registered only when `START_GG_TOKEN` is set:
 
 ```ts
-/** The connectors administrators can import from. Test fixtures are never registered here. */
-export const connectors = createConnectorRegistry([]);
+export const connectors = createConnectorRegistry(
+  env.START_GG_TOKEN
+    ? [createStartggConnector({ token: env.START_GG_TOKEN })]
+    : [],
+);
 ```
 
 `createConnectorRegistry` refuses, at startup, a badly formed or repeated id and a capability list missing what its capabilities require. `connectors.get(id)` throws a `not_found` `ConnectorError` for an unknown id, and `connectors.resolve(input)` returns the first connector that claims the input with its external id, or null.
