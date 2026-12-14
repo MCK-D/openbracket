@@ -234,7 +234,47 @@ export const connectors = createConnectorRegistry([]);
 
 ## Cache and scheduler registration
 
-<!-- written with #31 -->
+`src/server/connectors/sync.ts` keeps the last good snapshot of every imported source tournament and decides when the source may be called again. `syncSource(connector, externalId, store, options?, signal?)` runs one attempt for one key and returns a `SyncOutcome`:
+
+| Status      | Meaning                                                                                                                                                       |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `updated`   | The source answered with different content; the new snapshot is stored.                                                                                       |
+| `unchanged` | The source answered with the same content hash; the stored snapshot is kept and `fetchedAt` advances.                                                         |
+| `deferred`  | The source was not called: `nextAttemptAt` is in the future, or `minIntervalMs` has not elapsed since `fetchedAt`. Only the lease changes.                    |
+| `failed`    | The source failed. `error` holds the `ConnectorErrorKind`. An `aborted` attempt only releases the lease and counts nothing.                                   |
+| `busy`      | Another worker holds the lease (the source was not called), or this worker's lease expired and was taken over before it could commit (its result is dropped). |
+
+A success resets `consecutiveFailures` to 0 and clears `lastErrorKind` and `nextAttemptAt`. A failure never touches `snapshot`, `fetchedAt` or `contentHash`: a cached result is served through any outage. An exception that is not a `ConnectorError` is recorded as `unavailable`, without its message.
+
+### Backoff
+
+After the `n`th consecutive failure, the next attempt waits:
+
+- transient (`rate_limited`, `unavailable`): `max(min(retryAfterMs, maxDelayMs), min(min(baseDelayMs * 2^(n-1), maxDelayMs) * (1 ± 20%), maxDelayMs))`. The jitter applies to the exponential part only, so a source's Retry-After is never shortened; Retry-After itself is capped at `maxDelayMs` so a hostile value cannot park the source for days;
+- permanent (`malformed`, `not_found`, `unauthorized`): `maxDelayMs`, since retrying soon cannot help.
+
+`nextDelayMs` computes it. Defaults (`DEFAULT_SYNC_OPTIONS`): `leaseMs` 60 s, `baseDelayMs` 30 s, `maxDelayMs` 1 h, `minIntervalMs` 30 s. Resuming is automatic: the scheduler calls `syncSource` again and it is `deferred` until `nextAttemptAt` has passed.
+
+### Freshness
+
+`describeFreshness(record, nowMs, staleAfterMs = 15 min)` tells the interface what it shows: `never` without a successful fetch, `stale` when the snapshot is older than `staleAfterMs` or the last attempt failed, `fresh` otherwise, with `fetchedAt`, `ageMs`, `lastErrorKind`, and `retryAt` (the next attempt, only while it is in the future).
+
+### Idempotency
+
+`contentHash(snapshot)` is the SHA-256 of the snapshot serialized with sorted object keys: key order never changes it, array order and any value (including each match's `version`) do. The same content fetched twice is `unchanged` and writes no new snapshot, so the import that consumes it can skip the cascade.
+
+### Registering a connector for sync
+
+Register the adapter in `connectors` (see above). The scheduler syncs a source tournament by its `(connector.id, externalId)` pair: `syncSource(connectors.get(connectorId), externalId, store)`. Nothing else is needed per connector, but its `fetchTournament` must throw a `ConnectorError` with `retryAfterMs` taken from the source's Retry-After (`parseRetryAfter`) and must honour the `AbortSignal`.
+
+### Store requirements
+
+A `SyncStore` persists one `SyncRecord` per `(connectorId, externalId)` and must guarantee:
+
+- `claim` is atomic: it takes the lease only when no unexpired `leaseUntil` exists, creating an empty record for an unknown key, and returns null otherwise. Two workers can never both hold a lease, so a source is never fetched twice at once.
+- `commit` is a compare-and-set on `leaseUntil`: it writes the record and releases the lease only when the stored `leaseUntil` still equals the one the worker claimed, and returns false otherwise.
+
+`createMemorySyncStore()` implements both for tests and a single process; the production store implements them in the database.
 
 ## Synchronization design requirements
 
