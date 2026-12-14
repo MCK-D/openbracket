@@ -106,35 +106,58 @@ enum TournamentLocation {
 }
 
 model Tournament {
-  id          String              @id @default(cuid())
-  name        String
-  game        String
-  format      TournamentFormat
-  status      TournamentStatus    @default(DRAFT)
-  visibility  Visibility          @default(PUBLIC)
-  startsAt    DateTime
-  endsAt      DateTime?
-  sourceUrl   String?
-  externalId  String?
-  connectorId String?
-  createdAt   DateTime            @default(now())
-  updatedAt   DateTime            @updatedAt
-  matches     Match[]
-  entrants    TournamentEntrant[]
-  entryMode   EntryMode?
-  capacity    Int                 @default(32)
-  rosterMin   Int                 @default(1)
-  rosterMax   Int                 @default(8)
-  bestOf      Int                 @default(1)
-  timezone    String              @default("UTC")
-  location    TournamentLocation  @default(ONLINE)
-  venue       String              @default("")
-  description String              @default("")
-  rules       String              @default("")
-  revision    Int                 @default(0)
+  id            String              @id @default(cuid())
+  name          String
+  game          String
+  format        TournamentFormat
+  status        TournamentStatus    @default(DRAFT)
+  visibility    Visibility          @default(PUBLIC)
+  startsAt      DateTime
+  endsAt        DateTime?
+  sourceUrl     String?
+  externalId    String?
+  connectorId   String?
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
+  matches       Match[]
+  entrants      TournamentEntrant[]
+  importBatches ImportBatch[]
+  entryMode     EntryMode?
+  capacity      Int                 @default(32)
+  rosterMin     Int                 @default(1)
+  rosterMax     Int                 @default(8)
+  bestOf        Int                 @default(1)
+  timezone      String              @default("UTC")
+  location      TournamentLocation  @default(ONLINE)
+  venue         String              @default("")
+  description   String              @default("")
+  rules         String              @default("")
+  revision      Int                 @default(0)
 
   @@unique([connectorId, externalId])
   @@index([visibility, startsAt])
+}
+
+enum ImportKind {
+  ENTRANTS
+  RESULTS
+}
+
+/// One confirmed file import. `undo` holds what is needed to reverse it; undo is only allowed while the tournament is still at `revisionAfter`.
+model ImportBatch {
+  id            String     @id @default(cuid())
+  tournamentId  String
+  tournament    Tournament @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  kind          ImportKind
+  format        String
+  actorId       String
+  rowCount      Int
+  revisionAfter Int
+  undo          Json
+  createdAt     DateTime   @default(now())
+  undoneAt      DateTime?
+
+  @@index([tournamentId, createdAt])
 }
 
 model TournamentEntrant {
