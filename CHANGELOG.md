@@ -6,6 +6,7 @@ This project follows [Semantic Versioning](https://semver.org/) and [Conventiona
 
 ### Added
 
+- A load harness for the live event stream and the measured results of its first runs, with the unmeasured parts listed.
 - Versioned, replayable result events: every organizer edit of a managed tournament is logged in the same transaction, and `GET /api/v1/tournaments/{id}/events` streams them as Server-Sent Events that resume after a disconnect.
 
 ## [0.1.0] - 2026-12-14
