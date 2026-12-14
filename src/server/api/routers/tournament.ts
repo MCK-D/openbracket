@@ -9,6 +9,11 @@ import {
   bracketRelations,
   saveBracketScore,
 } from "~/server/domain/tournament-bracket";
+import {
+  appendTournamentEvent,
+  type TournamentEventData,
+  type TournamentEventType,
+} from "~/server/domain/tournament-events";
 
 const id = z.string().min(1).max(100);
 const nickname = z
@@ -192,6 +197,10 @@ export const tournamentRouter = createTRPCRouter({
         };
         let auditAction: string = action.type;
         let invalidated: string[] = [];
+        let event: { type: TournamentEventType; data: TournamentEventData } = {
+          type: "roster.changed",
+          data: { change: action.type },
+        };
         const entrants = tournament.entrants;
 
         switch (action.type) {
@@ -283,6 +292,7 @@ export const tournamentRouter = createTRPCRouter({
               where: { id: tournamentId },
               data: { status: "LIVE" },
             });
+            event = { type: "tournament.started", data: {} };
             break;
           case "score": {
             const result = await saveBracketScore(
@@ -296,6 +306,16 @@ export const tournamentRouter = createTRPCRouter({
               ? "score_corrected"
               : "score_recorded";
             invalidated = result.invalidated;
+            event = {
+              type: "match.scored",
+              data: {
+                matchId: action.matchId,
+                score: action.score,
+                corrected: result.corrected,
+                invalidated: result.invalidated,
+                complete: result.complete,
+              },
+            };
             break;
           }
         }
@@ -306,6 +326,14 @@ export const tournamentRouter = createTRPCRouter({
             entityId: tournamentId,
           },
         });
+        // The revision this edit just took is the event's sequence number.
+        await appendTournamentEvent(
+          tx,
+          tournamentId,
+          revision + 1,
+          event.type,
+          event.data,
+        );
         return { invalidated };
       }),
     ),

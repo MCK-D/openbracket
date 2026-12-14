@@ -1,0 +1,62 @@
+{
+  "hardware": {
+    "cpu": "Apple M2",
+    "cores": 8,
+    "memoryGiB": 8,
+    "platform": "darwin 27.2.0",
+    "node": "v24.22.1",
+    "note": "The server, the database and this client all ran on this one machine."
+  },
+  "profile": {
+    "clients": 500,
+    "events": 3,
+    "spacingMs": 3000,
+    "baseUrl": "http://127.0.0.1:3000"
+  },
+  "connections": {
+    "requested": 500,
+    "connected": 500,
+    "failed": 0,
+    "connectPhaseMs": 432,
+    "errors": {}
+  },
+  "delivery": {
+    "expected": 1500,
+    "delivered": 1500,
+    "missed": 0,
+    "duplicates": 0,
+    "latencyMs": {
+      "p50": 900,
+      "p95": 1953,
+      "p99": 1962,
+      "max": 1963
+    },
+    "perEvent": [
+      {
+        "seq": 1,
+        "delivered": 500,
+        "p50": 802,
+        "p95": 957,
+        "max": 960
+      },
+      {
+        "seq": 2,
+        "delivered": 500,
+        "p50": 1811,
+        "p95": 1962,
+        "max": 1963
+      },
+      {
+        "seq": 3,
+        "delivered": 500,
+        "p50": 814,
+        "p95": 966,
+        "max": 967
+      }
+    ]
+  },
+  "database": {
+    "maxConnections": 19,
+    "samples": 26
+  }
+}

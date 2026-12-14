@@ -68,8 +68,25 @@ curl http://localhost:3000/api/health
 
 Web client example: `api.tournament.list.useQuery()` using `src/trpc/react.tsx`. Server components may use the generated RSC caller in `src/trpc/server.ts`. Native clients must not depend on tRPC's transport encoding.
 
+## Live events
+
+Every organizer edit of a managed tournament (roster, start, score, correction) appends one row to `TournamentEvent` in the transaction that made the change, and the row's `seq` is the tournament revision that edit took. Revisions are taken under the tournament row lock, so events commit in `seq` order: a client that has seen `seq` n has seen every earlier change, and a rolled-back edit publishes nothing. The log keeps the latest 500 events per tournament.
+
+`GET /api/v1/tournaments/{id}/events` streams the log as Server-Sent Events. SSE fits one-way result updates, reconnects by itself and needs no extra infrastructure; WebSockets and a pub/sub broker were rejected because the free Vercel and Neon plans offer neither. The handler polls the database every two seconds and ends the stream after 25 seconds, because a serverless function cannot stay open; the browser's `EventSource` reconnects within three seconds and sends `Last-Event-ID`, so nothing is lost across the gap.
+
+| Event                                                                 | Meaning                                                                                                       |
+| --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `ready` (`id` = revision)                                             | First visit without a cursor: the page is current, no history is replayed                                     |
+| `match.scored`, `tournament.started`, `roster.changed` (`id` = `seq`) | A change, versioned by `v`; `match.scored` carries `matchId`, `score`, `corrected`, `invalidated`, `complete` |
+| `reset` (`id` = revision)                                             | The client is more than 500 revisions behind or ahead of the tournament: reload its state                     |
+| `closed`                                                              | The tournament is gone or storage failed: reconnect later                                                     |
+
+A first connection passes the revision it rendered as `?after=`; every reconnect uses the browser's `Last-Event-ID`, which takes precedence. A malformed cursor is ignored. Only public managed tournaments are served; invite-only ones answer 404 except to administrators. Each event is sent at most once per connection, so a consumer that keeps the highest `seq` it applied never applies a change twice. Awards and other derived values must key on `(tournamentId, seq)` for the same reason. `summarizeForAnnouncement` (`src/lib/live-announcer.ts`) reduces a burst of events to one live-region sentence, so a reconnect that replays several results is not read out as several interruptions.
+
+Load on the database is one indexed query per connection every two seconds; the supported number of simultaneous viewers is a measurement owned by the load-test story and is not claimed here.
+
 ## Future result flow
 
-Validated local or connector results must enter one idempotent result service, update brackets and qualifications, resolve predictions/Pick'em, append an auditable points ledger, and publish one versioned event after transaction commit. Corrections must recalculate descendants and affected points without duplicate awards. A transactional outbox and SSE are the proposed approach; neither is implemented yet. Prediction mutations must enforce server time in the database transaction, not only use the existing pure deadline helper.
+Validated local or connector results must enter one idempotent result service, update brackets and qualifications, resolve predictions/Pick'em, append an auditable points ledger, and publish one versioned event after transaction commit. Corrections must recalculate descendants and affected points without duplicate awards. The transactional event log and SSE stream described above carry the published events; imports, connector results and prediction resolution still have to publish through them. Prediction mutations must enforce server time in the database transaction, not only use the existing pure deadline helper.
 
 See [ADR 0002](adr/0002-vercel-neon.md) for hosting and [ADR 0001](adr/0001-foundation.md), [connectors](connectors.md), and the [requirements map](requirements.md).
