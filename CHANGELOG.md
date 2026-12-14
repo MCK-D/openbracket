@@ -12,6 +12,7 @@ Planned as `0.1.0 - Foundation`. No release tag has been published yet.
 - Public tournament list, accessible match schedule, health endpoint, and native Android client skeleton.
 - Idempotent synthetic demo seed and a bounded match simulator.
 - PR policy, required CI checks, Android APK artifacts, and separate staging/production deployment configuration.
+- Source connectors: a documented interface with a contract test kit, a start.gg adapter (enabled by `START_GG_TOKEN`), and a cached, backoff-aware sync that keeps showing the last good copy. Imported tournaments are read-only and show their source and freshness.
 - Contributor, user, architecture, connector, accessibility, and operations documentation.
 - GitHub epics and user stories mapped to the deliverable requirements.
 - Tag-driven release workflow: SemVer, web/Android version and changelog checks, a production-targeted APK and its checksum attached to each GitHub release.

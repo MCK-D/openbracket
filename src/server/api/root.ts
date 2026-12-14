@@ -1,4 +1,5 @@
 import { accountRouter } from "~/server/api/routers/account";
+import { sourceImportRouter } from "~/server/api/routers/source-import";
 import { tournamentRouter } from "~/server/api/routers/tournament";
 import { createCallerFactory, createTRPCRouter } from "~/server/api/trpc";
 
@@ -9,6 +10,7 @@ import { createCallerFactory, createTRPCRouter } from "~/server/api/trpc";
  */
 export const appRouter = createTRPCRouter({
   account: accountRouter,
+  sourceImport: sourceImportRouter,
   tournament: tournamentRouter,
 });
 
