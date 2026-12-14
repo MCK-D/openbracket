@@ -139,3 +139,11 @@ model AuditLog {
 
   @@index([entityId, createdAt])
 }
+
+model AuthRateLimit {
+  key       String   @id
+  attempts  Int
+  expiresAt DateTime @db.Timestamptz(3)
+
+  @@index([expiresAt])
+}

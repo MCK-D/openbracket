@@ -15,7 +15,7 @@ const roleDescriptions = {
 
 export default async function AccountPage() {
   const session = await auth();
-  if (!session?.user) redirect("/api/auth/signin?callbackUrl=/account");
+  if (!session?.user) redirect("/sign-in");
   return (
     <main id="main" className="mx-auto min-h-[75vh] max-w-md px-6 py-14">
       <h1 className="text-3xl font-semibold tracking-tight">Account</h1>
