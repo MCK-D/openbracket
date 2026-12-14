@@ -2,7 +2,6 @@
 
 import { TRPCClientError } from "@trpc/client";
 import { signIn } from "next-auth/react";
-import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { Button } from "~/components/ui/button";
 import type { AppRouter } from "~/server/api/root";
@@ -23,16 +22,17 @@ function describeError(cause: unknown): string {
 const field =
   "border-border bg-background mt-2 block w-full rounded-md border px-3 py-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary";
 
-export function RegisterForm() {
-  const router = useRouter();
+export function RegisterForm({ destination }: { destination: string }) {
   const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
   const register = api.account.register.useMutation();
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
+    setPending(true);
     const data = new FormData(event.currentTarget);
-    const email = String(data.get("email"));
+    const email = String(data.get("email")).trim();
     const password = String(data.get("password"));
     try {
       await register.mutateAsync({
@@ -47,17 +47,17 @@ export function RegisterForm() {
         password,
         redirect: false,
       });
-      if (result?.error)
+      if (!result?.ok || result.error)
         throw new Error("Account created. Sign in to continue.");
-      router.push("/account");
-      router.refresh();
+      window.location.assign(destination);
     } catch (cause) {
       setError(describeError(cause));
+      setPending(false);
     }
   }
 
   return (
-    <form onSubmit={onSubmit} className="mt-8 space-y-5" noValidate={false}>
+    <form method="post" onSubmit={onSubmit} className="mt-8 space-y-5">
       <div>
         <label htmlFor="name" className="font-medium">
           Display name
@@ -119,8 +119,8 @@ export function RegisterForm() {
       <div role="alert" aria-live="assertive" className="text-sm text-red-700">
         {error}
       </div>
-      <Button type="submit" disabled={register.isPending}>
-        {register.isPending ? "Creating account…" : "Create account"}
+      <Button type="submit" disabled={pending}>
+        {pending ? "Creating account…" : "Create account"}
       </Button>
     </form>
   );

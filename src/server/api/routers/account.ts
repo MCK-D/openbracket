@@ -6,6 +6,7 @@ import {
   protectedProcedure,
   publicProcedure,
 } from "~/server/api/trpc";
+import { allowAuthenticationAttempt } from "~/server/domain/auth-rate-limit";
 import {
   hashPassword,
   PASSWORD_MAX_LENGTH,
@@ -56,6 +57,18 @@ export const accountRouter = createTRPCRouter({
       }),
     )
     .mutation(async ({ ctx, input }) => {
+      if (
+        !(await allowAuthenticationAttempt(
+          ctx.db,
+          "signUp",
+          input.email,
+          ctx.headers,
+        ))
+      )
+        throw new TRPCError({
+          code: "TOO_MANY_REQUESTS",
+          message: "Too many sign-up attempts. Try again later.",
+        });
       const passwordHash = await hashPassword(input.password);
       try {
         return await ctx.db.$transaction(async (tx) => {

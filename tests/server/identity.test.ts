@@ -7,9 +7,13 @@ const mocks = vi.hoisted(() => ({
   create: vi.fn(),
   audit: vi.fn(),
   transaction: vi.fn(),
+  allowAttempt: vi.fn(),
 }));
 vi.mock("~/server/auth", () => ({ auth: vi.fn() }));
 vi.mock("~/server/db", () => ({ db: {} }));
+vi.mock("~/server/domain/auth-rate-limit", () => ({
+  allowAuthenticationAttempt: mocks.allowAttempt,
+}));
 import { appRouter } from "~/server/api/root";
 import type { createTRPCContext } from "~/server/api/trpc";
 import {
@@ -50,6 +54,7 @@ function caller(
 }
 beforeEach(() => {
   vi.resetAllMocks();
+  mocks.allowAttempt.mockResolvedValue(true);
   mocks.transaction.mockImplementation(async (work: unknown) =>
     typeof work === "function" ? work(tx) : Promise.all(work as unknown[]),
   );
@@ -168,6 +173,21 @@ describe("account API", () => {
       }),
     ).rejects.toMatchObject({ code: "BAD_REQUEST" });
     expect(mocks.create).not.toHaveBeenCalled();
+  });
+  it("rejects rate-limited sign-ups before creating an account", async () => {
+    mocks.allowAttempt.mockResolvedValue(false);
+    await expect(caller().account.register(registration)).rejects.toMatchObject(
+      {
+        code: "TOO_MANY_REQUESTS",
+      },
+    );
+    expect(mocks.allowAttempt).toHaveBeenCalledWith(
+      expect.anything(),
+      "signUp",
+      "atlas@example.com",
+      expect.any(Headers),
+    );
+    expect(mocks.transaction).not.toHaveBeenCalled();
   });
   it("reports a duplicate email as a conflict", async () => {
     mocks.create.mockRejectedValue(

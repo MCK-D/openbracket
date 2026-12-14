@@ -45,9 +45,13 @@ export function TRPCReactProvider(props: { children: React.ReactNode }) {
   const [trpcClient] = useState(() =>
     api.createClient({
       links: [
-        // Development only: the logger prints operation inputs, which include passwords.
+        // Account operations may carry passwords and other private inputs.
         loggerLink({
-          enabled: () => process.env.NODE_ENV === "development",
+          enabled: (op) =>
+            process.env.NODE_ENV === "development" &&
+            "path" in op &&
+            typeof op.path === "string" &&
+            !op.path.startsWith("account."),
         }),
         httpBatchStreamLink({
           transformer: SuperJSON,
