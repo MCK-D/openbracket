@@ -4,5 +4,6 @@
   "buildCommand": "npm run build",
   "installCommand": "npm ci",
   "regions": ["fra1"],
-  "git": { "deploymentEnabled": false }
+  "git": { "deploymentEnabled": false },
+  "crons": [{ "path": "/api/cron/sync-sources", "schedule": "0 5 * * *" }]
 }

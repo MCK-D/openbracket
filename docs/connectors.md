@@ -269,7 +269,7 @@ After the `n`th consecutive failure, the next attempt waits:
 
 ### Registering a connector for sync
 
-Register the adapter in `connectors` (see above). The scheduler syncs a source tournament by its `(connector.id, externalId)` pair: `syncSource(connectors.get(connectorId), externalId, store)`. Nothing else is needed per connector, but its `fetchTournament` must throw a `ConnectorError` with `retryAfterMs` taken from the source's Retry-After (`parseRetryAfter`) and must honour the `AbortSignal`.
+Register the adapter in `connectors` (see above). The service syncs a source tournament by its `(connector.id, externalId)` pair through `syncAndMaterialize` (below). Nothing else is needed per connector, but its `fetchTournament` must throw a `ConnectorError` with `retryAfterMs` taken from the source's Retry-After (`parseRetryAfter`) and must honour the `AbortSignal`.
 
 ### Store requirements
 
@@ -278,7 +278,24 @@ A `SyncStore` persists one `SyncRecord` per `(connectorId, externalId)` and must
 - `claim` is atomic: it takes the lease only when no unexpired `leaseUntil` exists, creating an empty record for an unknown key, and returns null otherwise. Two workers can never both hold a lease, so a source is never fetched twice at once.
 - `commit` is a compare-and-set on `leaseUntil`: it writes the record and releases the lease only when the stored `leaseUntil` still equals the one the worker claimed, and returns false otherwise.
 
-`createMemorySyncStore()` implements both for tests and a single process; the production store implements them in the database.
+`createMemorySyncStore()` implements both for tests and a single process. `createPrismaSyncStore(db)` implements them in PostgreSQL (table `SourceSync`): the claim is one conditional `UPDATE`, the commit is conditional on the claimed lease, and a lease expires after a minute so a crashed worker cannot block a source.
+
+## Import, schedule and display
+
+`syncAndMaterialize(db, registry, connectorId, externalId)` syncs through the database store and, when the snapshot changed (or no local tournament exists yet), mirrors it into a local tournament inside one transaction:
+
+- The tournament is keyed by `(connectorId, externalId)`, `PUBLIC`, with `sourceUrl` set. Its name, game, status and format come from the snapshot: the status is `COMPLETED` when every match is completed, `LIVE` once any has started and `REGISTRATION` otherwise, and the format is the first phase whose format is known.
+- It has no entry mode, so every local operation (`tournament.manage`, file imports) refuses it. Imported tournaments are read-only.
+- Entrants are replaced and renumbered from 1 in source seed order. Matches are upserted under the id `<connector>:<externalId>:<match externalId>`, so ids survive every sync and matches the source dropped are deleted. Only matches with exactly two sides appear in the schedule; free-for-all matches are not shown yet.
+- A deferred, busy or failed sync writes nothing: the tournament and its stored snapshot keep showing the last good copy.
+
+Administrators use `sourceImport.importFromLink` (paste a link; the first connector that recognises it claims it), `sourceImport.refresh` (ask again now; backoff and the minimum interval still apply) and `sourceImport.sources` (what this deployment can import). Failures are reported by kind (not found, rate limited, unavailable, ...) in a fixed sentence, never with the source's own text.
+
+`GET /api/cron/sync-sources` refreshes the three imported tournaments that have waited longest and whose retry time has passed. It answers only to `Authorization: Bearer $CRON_SECRET` and is closed while `CRON_SECRET` is unset. `vercel.json` calls it once a day because that is the most the free Vercel plan allows; call it more often from any external scheduler that can send the header, or use `sourceImport.refresh`.
+
+The tournament page shows where an imported tournament comes from (a link to the source), when its data was last fetched, a notice while the source is not answering, and the time of the next attempt.
+
+To exercise the store and the import against a real database: `TEST_DATABASE_URL=postgresql://... npm run test:server -- source-sync.integration` (the database must be migrated; the test is skipped without the variable).
 
 ## Synchronization design requirements
 
@@ -286,7 +303,7 @@ start.gg is the only required delivered adapter. Use the official public GraphQL
 
 Persist the last successful normalized snapshot with a freshness timestamp. Serve it while the source is unavailable. Respect upstream rate limits and Retry-After, use capped exponential backoff with jitter, prevent duplicate concurrent syncs, and automatically resume. Never erase a cached result on a transient failure. Derive Pick'em availability from capabilities and cancel a question if required data later becomes unavailable.
 
-The adapter implementation, durable cache/scheduler, capability-aware builder and two real public imports are tracked separately in the roadmap. The source's terms and attribution requirements must be checked when implementation begins.
+The capability-aware Pick'em builder and two real public imports are tracked separately in the roadmap. Nothing here has run against the live start.gg API: no token was available when it was written, so every start.gg test uses synthetic payloads (see the unconfirmed behaviours above).
 
 ## start.gg adapter
 

@@ -186,3 +186,20 @@ model AuthRateLimit {
 
   @@index([expiresAt])
 }
+
+/// Last good copy of an external tournament and when to ask its source again.
+model SourceSync {
+  connectorId         String
+  externalId          String
+  snapshot            Json?
+  contentHash         String?
+  fetchedAt           DateTime?
+  nextAttemptAt       DateTime?
+  consecutiveFailures Int       @default(0)
+  lastErrorKind       String?
+  /// One worker syncs a source at a time; the claim expires so a crashed worker cannot block it.
+  leaseUntil          DateTime?
+
+  @@id([connectorId, externalId])
+  @@index([fetchedAt])
+}

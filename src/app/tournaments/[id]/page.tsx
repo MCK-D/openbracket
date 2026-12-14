@@ -1,8 +1,10 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { auth } from "~/server/auth";
+import { loadSourceFreshness } from "~/server/connectors/freshness";
 import { db } from "~/server/db";
 import { getTournamentBracket } from "~/server/domain/tournament-bracket";
+import { SourceFreshness } from "./source-freshness";
 import { TournamentCompetition } from "./tournament-competition";
 export const dynamic = "force-dynamic";
 export default async function TournamentPage({
@@ -20,6 +22,7 @@ export default async function TournamentPage({
     },
   });
   if (!tournament) notFound();
+  const freshness = await loadSourceFreshness(db, tournament);
   const draft =
     tournament.status === "DRAFT" || tournament.status === "REGISTRATION";
   const dateFormat = new Intl.DateTimeFormat("en", {
@@ -61,6 +64,13 @@ export default async function TournamentPage({
         {tournament.location.toLowerCase().replaceAll("_", " ")}
         {tournament.venue && ` · ${tournament.venue}`}
       </p>
+      {freshness && tournament.sourceUrl && (
+        <SourceFreshness
+          sourceUrl={tournament.sourceUrl}
+          freshness={freshness}
+          format={dateFormat}
+        />
+      )}
       {tournament.description && (
         <p className="mt-5 max-w-prose break-words whitespace-pre-wrap">
           {tournament.description}
