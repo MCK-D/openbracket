@@ -7,7 +7,7 @@ Shared contract:
 - **Entrants** are ids ordered by seed (index 0 = seed 1). Empty or duplicate ids are rejected.
 - **Match ids are structural**, derived only from the field size and configuration, so persistence can upsert by id.
 - **Corrections are new inputs.** Progression and standings are recomputed from the full current result list on every call. Correcting a result means calling the engine again with the corrected list; repeated calls are idempotent.
-- **Unresolved ties are exposed.** When every configured tie-break fails, entrants are ordered by seed for determinism and list each other in `unresolvedTieWith`, so qualification (#22) can refuse to auto-qualify them.
+- **Unresolved ties are exposed.** When every configured tie-break fails, entrants are ordered by seed for determinism and list each other in `unresolvedTieWith`, so [stage qualification](#stage-qualification) never seeds them until an administrator orders them.
 
 Persisting stages, matches and results, and cascading corrections through the result service, belong to #12 and #27.
 
@@ -44,3 +44,14 @@ Persisting stages, matches and results, and cascading corrections through the re
 - A match result lists who played and each entrant's place. `validatePlacements` enforces standard competition ranking: tied entrants share a place and the following places are skipped (1, 2, 2, 4 is valid; 1, 2, 2, 3 is not). Missing, duplicate and unknown entrants are rejected.
 - `scoreMatch(result, config)` converts places to points with a non-increasing `placementPoints` table (at most 6 decimal places per value); places beyond the table earn `defaultPoints` (0 if omitted). Tied entrants either split the points of every position the tie spans (`tieRule: "average"`) or all receive the shared place's points (`"best"`). Split points are kept as exact fractions; totals are compared exactly and rounded to 1e-6 only for display.
 - `computeFfaStandings(entrants, results, config)` totals points across matches. **Tie-break order:** total points, first places, best single placement, average placement, then seed. A match id may appear only once.
+
+## Stage qualification
+
+`src/server/domain/engines/qualification.ts`
+
+- A pool is one source of qualifiers: a round-robin group, or a whole Swiss or FFA stage. It takes the engine's standings as they are (`entrant`, `rank`, `unresolvedTieWith`) plus whether every match of the pool has a result. Ranks must run 1 to n in order, an entrant belongs to one pool only, and level entrants must hold adjacent ranks and list each other.
+- `expandRule(rule, poolIds)` lists the placements a rule takes, in downstream seed order. `topN` takes the top `count` of every pool, rank first then pool order (A1, B1, C1, A2, B2, C2): with two groups and a top 2, the elimination engine's standard seeding pairs A1 v B2 and B1 v A2. `placements` lists explicit slots such as `{ pool: "A", rank: 1 }`; slot i becomes seed i + 1.
+- `qualify(pools, rule, options)` fills one slot per placement: `pending` while its pool is incomplete, even with provisional standings; `tied` when the entrant at that rank is level with others after every tie-break (`tiedWith` lists the whole tied set by rank; a tie only blocks the ranks it spans); `vacant` when the complete pool has fewer entrants than the rank; otherwise `qualified`.
+- `seeding` lists the qualified entrants by seed, and `complete` is true once it exists. It stays null while a slot is pending or tied, while a slot is vacant under `insufficient: "refuse"` (default), and with fewer than two entrants. `"compact"` drops vacant slots and moves lower seeds up, so the downstream byes go to the top seeds.
+- `tieResolutions` record an administrator's order for one tied set, best first; its entrants take the ranks of that set in that order. A decision must name exactly a current tied set of a complete pool, otherwise it throws: a correction that dissolves or reshapes a tie never applies a stale decision silently.
+- **Corrections:** call `qualify` again with the recomputed standings. `diffQualification(previous, next)` lists every seed whose entrant or status changed, in seed order, as the audit trail; results of different rules cannot be diffed. Resolving the downstream bracket with the new seeding and its existing results lists every result whose entrants changed in `invalidated`.
