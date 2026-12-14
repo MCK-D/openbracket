@@ -4,6 +4,7 @@ import Credentials from "next-auth/providers/credentials";
 import { z } from "zod";
 import { env } from "~/env";
 import { db } from "~/server/db";
+import { allowAuthenticationAttempt } from "~/server/domain/auth-rate-limit";
 import {
   PASSWORD_MAX_LENGTH,
   rejectUnknownAccount,
@@ -54,9 +55,18 @@ const passwordProvider = Credentials({
     email: { label: "Email", type: "email" },
     password: { label: "Password", type: "password" },
   },
-  async authorize(credentials) {
+  async authorize(credentials, request) {
     const parsed = signInSchema.safeParse(credentials);
     if (!parsed.success) return null;
+    if (
+      !(await allowAuthenticationAttempt(
+        db,
+        "signIn",
+        parsed.data.email,
+        request.headers,
+      ))
+    )
+      return null;
     const user = await db.user.findUnique({
       where: { email: parsed.data.email },
       select: { ...sessionUser, passwordHash: true },
@@ -93,6 +103,7 @@ const demoProvider = Credentials({
 
 export const authConfig = {
   adapter: PrismaAdapter(db),
+  pages: { signIn: "/sign-in" },
   session: { strategy: "jwt", maxAge: SESSION_MAX_AGE_SECONDS },
   providers: [
     passwordProvider,

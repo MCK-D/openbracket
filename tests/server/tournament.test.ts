@@ -7,6 +7,9 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock("~/server/auth", () => ({ auth: vi.fn() }));
 vi.mock("~/server/db", () => ({ db: {} }));
+vi.mock("~/server/domain/auth-rate-limit", () => ({
+  allowAuthenticationAttempt: vi.fn(),
+}));
 import { appRouter } from "~/server/api/root";
 import type { createTRPCContext } from "~/server/api/trpc";
 type Context = Awaited<ReturnType<typeof createTRPCContext>>;

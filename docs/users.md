@@ -6,7 +6,7 @@ Open the home page to browse public tournaments. Managed tournaments show their 
 
 ## Spectators
 
-Anyone can browse public tournaments without signing in. To sign in, select **Account**, then create an account at `/register` as a spectator or a player (password of at least 12 characters). The Account page shows your role, signs you out, or signs you out on every device. A synthetic spectator login is also available when demo authentication is enabled; use alias `demo-spectator` at `/api/auth/signin`. Predictions, Pick'em answers, points, badges, friend groups and live updates are planned and are not yet available. Points will have no monetary value.
+Anyone can browse public tournaments without signing in. Select **Account** to sign in with your email and password. If you are new, select **Create an account** and choose a player or spectator account. Use a password of at least 12 characters. The Account page shows your role and lets you sign out here or on every device. When demo authentication is enabled, **Continue as demo spectator** is available on the sign-in page. Predictions, Pick'em answers, points, badges, friend groups and live updates are planned and are not yet available. Points will have no monetary value.
 
 ## Players
 
