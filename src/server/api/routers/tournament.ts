@@ -59,6 +59,8 @@ export const tournamentRouter = createTRPCRouter({
         .object({
           name: z.string().trim().min(3).max(100),
           game: z.string().trim().min(1).max(80),
+          /** A catalog game; its name then replaces the free-text label. */
+          gameId: id.optional(),
           format: z.enum([
             "SINGLE_ELIMINATION",
             "DOUBLE_ELIMINATION",
@@ -137,7 +139,16 @@ export const tournamentRouter = createTRPCRouter({
     )
     .mutation(async ({ ctx, input }) =>
       ctx.db.$transaction(async (tx) => {
-        const tournament = await tx.tournament.create({ data: input });
+        const game = input.gameId
+          ? await tx.game.findUnique({
+              where: { id: input.gameId },
+              select: { name: true },
+            })
+          : null;
+        if (input.gameId && !game) throw badRequest("Choose an existing game.");
+        const tournament = await tx.tournament.create({
+          data: game ? { ...input, game: game.name } : input,
+        });
         await tx.auditLog.create({
           data: {
             actorId: ctx.session.user.id,
