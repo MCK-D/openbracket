@@ -47,19 +47,23 @@ The schema deliberately leaves full games/stat definitions, stages, games within
 
 ## API reference
 
-| Interface                 | Input                                                  | Output / authorization                                                                                                   |
-| ------------------------- | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
-| `GET /api/health`         | None                                                   | 200 `{status:"ok",service:"openbracket",version:"0.1.0",revision:"..."}` if DB responds, otherwise safe 503              |
-| `GET /api/v1/tournaments` | None                                                   | 200 `{data:[{id,name,game,format,status,startsAt,sourceUrl}]}`; only public records, 100 maximum; safe 503 on DB failure |
-| `tournament.list`         | None                                                   | Same bounded public selection, transported through `/api/trpc/tournament.list`                                           |
-| `tournament.create`       | Tournament details, format and optional entry settings | Current ADMIN; validates the schedule, visibility and solo/team settings; writes an audit record                         |
-| `tournament.manage`       | `{tournamentId,revision,action}`                       | Current ADMIN; roster edits, seed swaps, start, scores and corrections; stale revisions return CONFLICT                  |
-| `/api/auth/*`             | Auth.js protocol                                       | `password` provider (email + password); `demo` spectator only when enabled; CSRF-protected Auth.js forms                 |
-| `account.register`        | `{name,email,password,role}`                           | Public; role PLAYER or SPECTATOR only; 409 CONFLICT on a used email; audited                                             |
-| `account.me`              | None                                                   | Signed-in user's id, name, email, role                                                                                   |
-| `account.revokeSessions`  | None                                                   | Signed in; ends every session of the user; audited                                                                       |
-| `account.changePassword`  | `{currentPassword,newPassword}`                        | Signed in; current password required; ends every session; audited                                                        |
-| `account.setRole`         | `{userId,role}`                                        | Current ADMIN; refuses removing the last administrator; ends the target's sessions; audited                              |
+| Interface                 | Input                                                  | Output / authorization                                                                                                        |
+| ------------------------- | ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/health`         | None                                                   | 200 `{status:"ok",service:"openbracket",version:"0.1.0",revision:"..."}` if DB responds, otherwise safe 503                   |
+| `GET /api/v1/tournaments` | None                                                   | 200 `{data:[{id,name,game,format,status,startsAt,sourceUrl}]}`; only public records, 100 maximum; safe 503 on DB failure      |
+| `tournament.list`         | None                                                   | Same bounded public selection, transported through `/api/trpc/tournament.list`                                                |
+| `tournament.create`       | Tournament details, format and optional entry settings | Current ADMIN; validates the schedule, visibility and solo/team settings; writes an audit record                              |
+| `tournament.manage`       | `{tournamentId,revision,action}`                       | Current ADMIN; roster edits, seed swaps, start, scores and corrections; stale revisions return CONFLICT                       |
+| `/api/auth/*`             | Auth.js protocol                                       | `password` provider (email + password); `demo` spectator only when enabled; CSRF-protected Auth.js forms                      |
+| `fileImport.preview`      | `{tournamentId,kind,format,text}`                      | Current ADMIN; parses the file and simulates it on the live tournament inside a transaction that is always rolled back        |
+| `fileImport.confirm`      | Same plus `{revision}`                                 | Current ADMIN; re-parses server-side, stale revisions return CONFLICT, one transaction with an undo record and an audit entry |
+| `fileImport.undo`         | `{batchId}`                                            | Current ADMIN; restores the tournament as it was, only while nothing else has changed it                                      |
+| `fileImport.list`         | `{tournamentId}`                                       | Current ADMIN; the latest 20 imports and whether each can still be undone                                                     |
+| `account.register`        | `{name,email,password,role}`                           | Public; role PLAYER or SPECTATOR only; 409 CONFLICT on a used email; audited                                                  |
+| `account.me`              | None                                                   | Signed-in user's id, name, email, role                                                                                        |
+| `account.revokeSessions`  | None                                                   | Signed in; ends every session of the user; audited                                                                            |
+| `account.changePassword`  | `{currentPassword,newPassword}`                        | Signed in; current password required; ends every session; audited                                                             |
+| `account.setRole`         | `{userId,role}`                                        | Current ADMIN; refuses removing the last administrator; ends the target's sessions; audited                                   |
 
 ```sh
 curl http://localhost:3000/api/v1/tournaments
